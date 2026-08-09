@@ -220,9 +220,16 @@ def _persona(char_name: str, gender_hint: str = "") -> str:
 def _say(char_name: str, ask_intent: str, reply_lang: str, ack: str | None = None,
          gender_hint: str = "") -> tuple[str, list[str]]:
     lang = _LANG.get(reply_lang, "中文")
+    # Language directive first (primacy) AND repeated right before the output
+    # instructions (recency) — found empirically that burying it once in the
+    # middle isn't reliable when the ack/ask_intent content below is itself
+    # Chinese-formatted (e.g. a parsed date like "2026年8月"): the fast model
+    # sometimes mirrors that Chinese context instead of following a single
+    # mid-prompt instruction to reply in a different language.
+    lang_directive = f"【无论下面的说明和数据是什么语言写的，你的 reply 和 options 必须全部用{lang}】\n"
     ackline = f"你刚帮用户记下了：{ack}。先用半句话自然地确认一下，再问下一件事。\n" if ack else ""
-    system = (f"{_persona(char_name, gender_hint)}\n{ackline}你现在唯一要做的：{ask_intent}。\n"
-              f"用{lang}回复。reply 只说这一件事、≤2句、口语温柔，别铺垫客套、别一次问两件事。\n"
+    system = (f"{lang_directive}{_persona(char_name, gender_hint)}\n{ackline}你现在唯一要做的：{ask_intent}。\n"
+              f"再次强调，reply 和 options 必须用{lang}。reply 只说这一件事、≤2句、口语温柔，别铺垫客套、别一次问两件事。\n"
               f"options 给 2-4 个用户此刻最可能点的快捷回答（第一人称、短），留一个'还没定/不确定'类。整理好调用 say。")
     try:
         res = call_with_tools([{"role": "user", "content": "（请开口）"}], system,
