@@ -83,3 +83,65 @@ Four tiers, cheapest/most-certain first — see `helpers/lang_check.py` and
 Deliberately rejected: exact-matching a whole LLM reply (wrong — text varies
 every run) and "a human eyeballs it" (doesn't scale, and is exactly what
 already failed to catch the bug that motivated this suite).
+
+## Status (2026-08-09) — full P0/P1/P2 scope built, 3 real bugs found and fixed
+
+All scenarios from the original plan are implemented:
+`test_propose_shot_chip_lang.py` (P0, the flagship regression test),
+`test_onboarding_lang.py` / `test_menu_reply_lang.py` (P0),
+`test_open_chat_options_lang.py` / `test_planning_chat_mutations.py` /
+`test_tone_converse.py` (P1), `test_secondary_agents_smoke.py` (P2) — plus
+`tests/test_gender_hint.py`, which turned out to be pure deterministic logic
+(no LLM call) and moved to the free suite instead.
+
+Building this immediately paid for itself — three real, previously-unknown
+bugs surfaced by actually running it, none of which the mocked `tests/` suite
+could ever have caught:
+
+1. **`_say()`'s language directive was buried mid-prompt.** For `pt`
+   specifically, the fast model reverted to a fully-Chinese reply in 2/3
+   real trials when confirming a Chinese-formatted recorded value (e.g. a
+   parsed date). Fixed by stating the directive first (primacy) and
+   repeating it right before the output instructions (recency) — verified
+   4/4 clean after, was 1/3 before.
+2. **`planning_chat.py::_suggest_options` accepted `reply_lang` but never
+   used it** — a dead parameter. Every open-chat quick-reply chip was
+   unconditionally generated in Chinese regardless of UI locale, for every
+   turn — plausibly a bigger contributor to the original "many options
+   don't follow the language setting" report than the propose_shot label
+   bug that started this whole effort, since it hit every turn rather than
+   one specific tool call. Fixed the same way as #1 (directive first +
+   repeated). Found by code review while building the farewell-handling
+   test, before ever running anything.
+3. **Open finding, NOT fixed — left `xfail(strict=True)`:**
+   `test_planning_chat_mutations.py::test_real_prep_gap_note_is_recorded`.
+   For the message "假发还没到，有点担心来不及", the model's reply text
+   consistently *claims* it recorded a note ("我们先把'假发还没到'记到注意事项
+   里") but never actually emits an `add_note` tool call — reproduced 6/6
+   across two separate sessions, not a flake. Tried strengthening the system
+   prompt with an explicit say-vs-do consistency rule; it did not change the
+   outcome, so this isn't a quick prompt tweak — it needs real investigation
+   (why does a sympathetic follow-up question specifically suppress the tool
+   call here?) before attempting another fix. Kept as `xfail` rather than
+   deleted so it stays visible and self-reports if a future change
+   accidentally fixes it.
+
+One test remains **known-flaky, not a bug**:
+`test_open_chat_options_lang.py::test_farewell_message_gets_no_options` — the
+farewell-detection rule was already measured at ~2/3 reliable in prior
+tuning work (see `memory/project_planning_intake_tuning.md`) and accepted as
+"diminishing returns to chase further." An occasional failure here (observed:
+zh and pt both failed together in one full-suite run, then passed 3/3 on
+immediate zh-only retry) is expected LLM variance, not a regression signal —
+only a persistently low pass rate across several runs would indicate the
+rule actually broke.
+
+`helpers/lang_check.py`'s `detect_lang` needed two real fixes during this
+work, both found by false-positiving on genuinely-correct model output:
+langdetect misclassifying short Portuguese phrases as English (added a
+PT-exclusive-diacritic check + an expanded function-word list, and stopped
+trusting a bare "en" guess when our own signals disagree), and a naive
+"any CJK character → zh" rule wrongly flagging replies that correctly quote
+an untranslated Chinese data value (a shot title) inside an otherwise-fluent
+non-zh reply (switched to script-dominance: CJK count vs. Latin-letter
+count, not mere presence).

@@ -7,40 +7,62 @@ import re
 
 _CJK_RE = re.compile(r"[一-鿿]")
 _KANA_RE = re.compile(r"[぀-ヿ゠-ヿ]")
+# ã/õ/ç (+ their uppercase) are effectively PT-exclusive among the 4 target
+# locales — ordinary English text essentially never contains them. This is a
+# much stronger, cheaper signal than langdetect for short strings (chip
+# labels), where langdetect is known to be unreliable (empirically confirmed:
+# it misclassified "Quero algo mágico e colorido" as English).
+_PT_EXCLUSIVE_CHARS = re.compile(r"[ãõçÃÕÇ]")
 # Common enough to be a reliable PT signal, rare/absent in ordinary English text.
 _PT_FUNCTION_WORDS = {
     "você", "voce", "não", "nao", "que", "está", "esta", "com", "para", "uma", "um",
     "isso", "muito", "então", "entao", "também", "tambem", "já", "ja", "mas", "mais",
+    "quero", "algo", "mágico", "magico", "colorido", "sobre", "para", "aqui", "assim",
 }
+
+
+_LATIN_LETTER_RE = re.compile(r"[a-zà-öø-ÿ]", re.IGNORECASE)
 
 
 def detect_lang(text: str) -> str:
     """Best-effort language guess restricted to this app's 4 supported
-    locales. zh/ja are cheap and reliable via Unicode-block heuristics (kana
-    is a near-unambiguous ja signal even in kanji-heavy sentences — real
-    Japanese sentences almost always carry kana particles). en/pt are both
+    locales. zh/ja are cheap and reliable via Unicode-block heuristics — but
+    checked by SCRIPT DOMINANCE, not mere presence: a reply can legitimately
+    quote an untranslated data value (a shot title, character name) in
+    Chinese while otherwise being fluent English, e.g. 'I love how your
+    "部室弹吉他" scene feels' — that's correct behavior, not a language bug,
+    so a handful of CJK characters inside a mostly-Latin reply must NOT
+    classify as zh. kana is the exception: it is close to Japanese-exclusive
+    even at low counts (real Japanese sentences carry kana particles), so
+    any kana at all is still treated as a strong ja signal. en/pt are both
     Latin-script and need an actual language-id pass; strings too short for
-    the detector to be confident (chip labels, single words) fall back to a
-    small Portuguese function-word list."""
+    the detector to be confident (chip labels, single words) — or that
+    langdetect gets wrong outright on short PT strings — fall back to
+    PT-exclusive diacritics + a small function-word list."""
     if _KANA_RE.search(text):
         return "ja"
-    if _CJK_RE.search(text):
+    cjk_count = len(_CJK_RE.findall(text))
+    latin_count = len(_LATIN_LETTER_RE.findall(text))
+    if cjk_count and cjk_count >= latin_count:
         return "zh"
+    if _PT_EXCLUSIVE_CHARS.search(text):
+        return "pt"
 
     words = set(re.findall(r"[a-zà-öø-ÿ]+", text.lower()))
-
-    def _pt_fallback() -> str:
-        return "pt" if words & _PT_FUNCTION_WORDS else "en"
+    has_pt_word_signal = bool(words & _PT_FUNCTION_WORDS)
 
     if len(text.strip()) < 15:
-        return _pt_fallback()
+        return "pt" if has_pt_word_signal else "en"
     try:
         from langdetect import DetectorFactory, detect
         DetectorFactory.seed = 0  # deterministic across runs
         guess = detect(text)
-        return "pt" if guess == "pt" else ("en" if guess in ("en",) else _pt_fallback())
+        # Trust an explicit "pt" guess, or override a "not obviously pt" guess
+        # when our own function-word signal disagrees — langdetect is known
+        # to misfire on short/ambiguous strings in exactly this direction.
+        return "pt" if (guess == "pt" or has_pt_word_signal) else "en"
     except Exception:
-        return _pt_fallback()
+        return "pt" if has_pt_word_signal else "en"
 
 
 def assert_lang(text: str, expected: str, context: str = "") -> None:

@@ -17,6 +17,24 @@ import pytest
 from services import agent_state_service, moments_service, plan_service, project_service, wardrobe_service
 
 
+def pytest_addoption(parser):
+    parser.addoption("--judge", action="store_true", default=False,
+                      help="Run @pytest.mark.judge scenarios (extra real API calls; see README.md)")
+
+
+def pytest_configure(config):
+    config.addinivalue_line("markers", "judge: opt-in LLM-as-judge scenario, run with --judge")
+
+
+def pytest_collection_modifyitems(config, items):
+    if config.getoption("--judge"):
+        return
+    skip_judge = pytest.mark.skip(reason="LLM-judge scenario — opt in with --judge")
+    for item in items:
+        if "judge" in item.keywords:
+            item.add_marker(skip_judge)
+
+
 def make_project(**overrides) -> dict:
     """A minimal but realistic canned project for driving the planning
     agents. Character is a real, well-known IP (Bocchi the Rock!) so the
@@ -67,9 +85,20 @@ def agent_env(monkeypatch):
     monkeypatch.setattr(plan_service, "load_plan_data", lambda pid: project["plan"]["data"])
     monkeypatch.setattr(plan_service, "update_overview",
                         lambda pid, **kw: project["plan"]["data"].update({k: v for k, v in kw.items() if v is not None}))
-    monkeypatch.setattr(plan_service, "add_note", lambda pid, **kw: {"id": "note_eval", **kw})
+
+    def _add_note(pid, **kw):
+        item = {"id": f"note_eval_{len(project['plan']['data']['notes'])}", "title": kw.get("title"),
+                "desc": kw.get("desc"), "phase": kw.get("phase", "pre"), "priority": kw.get("priority", "mid")}
+        project["plan"]["data"]["notes"].append(item)
+        return item
+    monkeypatch.setattr(plan_service, "add_note", _add_note)
     monkeypatch.setattr(plan_service, "remove_note", lambda pid, iid: True)
-    monkeypatch.setattr(plan_service, "add_equipment", lambda pid, **kw: {"id": "equip_eval", **kw})
+
+    def _add_equipment(pid, **kw):
+        item = {"id": f"equip_eval_{len(project['plan']['data']['equipment'])}", **kw}
+        project["plan"]["data"]["equipment"].append(item)
+        return item
+    monkeypatch.setattr(plan_service, "add_equipment", _add_equipment)
     monkeypatch.setattr(plan_service, "remove_equipment", lambda pid, iid: True)
 
     monkeypatch.setattr(wardrobe_service, "load_wardrobe", lambda pid: wardrobe_service._default_wardrobe())

@@ -576,7 +576,9 @@ def _suggest_options(char_name: str, messages: list[dict], reply_lang: str = "zh
     """2-4 quick-reply chips answering the assistant's last message. Cheap fast-model
     call with a forced tool so output is structured and consistent with the convo.
     Returns [] on any failure — chips are a nicety, never block the reply."""
+    lang = _LANG_NAMES.get(reply_lang, "中文")
     system = (
+        f"【无论下面的说明和对话记录是什么语言写的，options 里的每一条都必须用{lang}】\n"
         f"这是一个 cosplay 拍摄规划对话，角色是 {char_name}。\n"
         "下面对话数组的【最后一条】是助手刚刚说完的话——你唯一要做的：只针对【这最后一条】里【实际结尾问的那个问题】，"
         "给用户几个能一键回答的快捷选项（2-4 个，第一人称、短，≤14字）。\n"
@@ -595,7 +597,7 @@ def _suggest_options(char_name: str, messages: list[dict], reply_lang: str = "zh
         "『要不要结束』，会把道别变成循环。\n"
         "4. 和用户已经说过的保持一致，绝不矛盾。\n"
         "5. 扎在这个角色/这次拍摄的设定里，别用通用模板。\n"
-        "整理好调用 submit_options。"
+        f"再次强调：options 必须用{lang}，不要用中文（除非{lang}就是中文）。整理好调用 submit_options。"
     )
     fast_model = FAST_LLM_MODEL_BY_PROVIDER.get(LLM_PROVIDER)
     try:
