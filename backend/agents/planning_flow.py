@@ -26,6 +26,12 @@ _LANG = {"zh": "中文", "en": "English", "ja": "日本語", "pt": "Português"}
 ENTRY = "greet"
 MAX_TONE_TURNS = 3
 
+_PROPOSE_SHOT_LABEL = {
+    "zh": "🎬 去构思「{title}」", "en": "🎬 Brainstorm 「{title}」",
+    "ja": "🎬「{title}」を構想する", "pt": "🎬 Idealizar 「{title}」",
+}
+_DEFAULT_SHOT_TITLE = {"zh": "这个分镜", "en": "this shot", "ja": "このカット", "pt": "esta cena"}
+
 
 # ── slot recorders (return a short human ack for the next question) ────────────
 def _rec_date(pid: str, value: str) -> str:
@@ -524,9 +530,10 @@ def run_step(project_id: str, message: str, reply_lang: str = "zh") -> dict:
             # button that creates it (seeded with the concept) and jumps to the editor.
             shot = res.get("proposed_shot")
             if shot:
-                title = shot.get("title") or "这个分镜"
+                title = shot.get("title") or _DEFAULT_SHOT_TITLE.get(reply_lang, _DEFAULT_SHOT_TITLE["zh"])
                 concept = shot.get("concept") or title
-                options = [{"label": f"🎬 去构思「{title}」", "value": concept, "action": "make_shot"}] + options
+                label = _PROPOSE_SHOT_LABEL.get(reply_lang, _PROPOSE_SHOT_LABEL["zh"]).format(title=title)
+                options = [{"label": label, "value": concept, "action": "make_shot"}] + options
         else:
             reply = _menu_reply(char_name, "跟用户打个招呼，说你随时能帮 ta 一起规划这次拍摄，简短温柔", reply_lang, gh)
             options = []
