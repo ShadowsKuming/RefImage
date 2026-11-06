@@ -90,7 +90,7 @@
 ## 自查命令（以后想确认健康状况时用）
 
 ```bash
-ssh -i refimage-key.pem ubuntu@100.59.43.246
+ssh -i ~/.secrets/aws/refimage-key.pem ubuntu@100.59.43.246
 
 free -h                                    # 内存 + swap 使用情况
 df -h /                                    # 磁盘剩余空间

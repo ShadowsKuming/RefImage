@@ -86,7 +86,7 @@ SSH 到线上实例（只读检查，未创建/删除/修改任何东西）：
 
 3. **EC2 上装 AWS CLI**（目前没装）：
    ```bash
-   ssh -i refimage-key.pem ubuntu@100.59.43.246
+   ssh -i ~/.secrets/aws/refimage-key.pem ubuntu@100.59.43.246
    sudo apt-get update && sudo apt-get install -y awscli
    # 或用官方安装包（版本更新）：
    # curl "https://awscli.amazonaws.com/awscli-exe-linux-x86_64.zip" -o awscliv2.zip
@@ -185,7 +185,7 @@ SSH 到线上实例（只读检查，未创建/删除/修改任何东西）：
 ## 自查命令（以后想确认备份是否在正常工作时用）
 
 ```bash
-ssh -i refimage-key.pem ubuntu@100.59.43.246
+ssh -i ~/.secrets/aws/refimage-key.pem ubuntu@100.59.43.246
 
 crontab -l                                              # 确认备份 cron 还在（S3 sync + build cache prune 两条）
 tail -20 /home/ubuntu/backup.log                        # 确认最近几次 S3 同步成功
